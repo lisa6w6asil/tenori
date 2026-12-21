@@ -10,7 +10,8 @@ if (PHP_SAPI !== 'cli') {
     exit('ターミナルから実行してください');
 }
 
-$info = db()->query(
+// 入力を含まない固定の SQL でも、要件に合わせて prepare() + execute() で実行する
+$stmt = db()->prepare(
     "SELECT current_user AS db_user,
             current_database() AS db_name,
             pg_encoding_to_char(encoding) AS encoding,
@@ -18,11 +19,15 @@ $info = db()->query(
             current_setting('TimeZone') AS timezone
        FROM pg_database
       WHERE datname = current_database()"
-)->fetch();
+);
+$stmt->execute();
+$info = $stmt->fetch();
 
-$tables = db()->query(
+$stmt = db()->prepare(
     "SELECT tablename, tableowner FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
-)->fetchAll();
+);
+$stmt->execute();
+$tables = $stmt->fetchAll();
 
 echo "接続OK\n";
 echo "ユーザー      : {$info['db_user']}\n";

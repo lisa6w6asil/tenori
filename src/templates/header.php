@@ -1,0 +1,21 @@
+<?php
+// 共通の頭の部分。読み込む前に $pageTitle(ページ名)を用意しておく。
+declare(strict_types=1);
+/** @var string $pageTitle */
+?>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= h($pageTitle) ?> | tenori</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container site-header-inner">
+    <a class="logo" href="/">tenori</a>
+    <p class="tagline">手づくり雑貨のお店</p>
+  </div>
+</header>
+<main class="container">
