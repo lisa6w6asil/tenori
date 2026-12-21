@@ -23,23 +23,8 @@ function order_token(): string
  */
 function validate_customer_name(mixed $raw): array
 {
-    if (!is_string($raw) || !mb_check_encoding($raw, 'UTF-8')) {
-        return ['value' => '', 'error' => 'お名前を正しく入力してください。'];
-    }
-    // 前後の空白を取り除く。\x{3000} は全角スペース(\s だけでは取れないため)
-    $name = preg_replace('/\A[\s\x{3000}]+|[\s\x{3000}]+\z/u', '', $raw);
-
-    if ($name === '') {
-        return ['value' => '', 'error' => 'お名前を入力してください。'];
-    }
-    // \p{Cc}: 改行・タブなどの制御文字
-    if (preg_match('/\p{Cc}/u', $name)) {
-        return ['value' => $name, 'error' => 'お名前に改行などの特殊な文字は使えません。'];
-    }
-    if (mb_strlen($name) > CUSTOMER_NAME_MAX) {
-        return ['value' => $name, 'error' => 'お名前は' . CUSTOMER_NAME_MAX . '文字以内で入力してください。'];
-    }
-    return ['value' => $name, 'error' => null];
+    // 商品名と同じ検証なので、共通の validate_text() を使う(ステップ9で共通化)
+    return validate_text($raw, CUSTOMER_NAME_MAX, 'お名前');
 }
 
 /**

@@ -86,6 +86,7 @@ require_once __DIR__ . '/flash.php';
 require_once __DIR__ . '/cart.php';
 require_once __DIR__ . '/order.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/admin.php';
 
 // --- セッション: Web からのアクセスのときだけ、安全な設定で開始する ---
 if (PHP_SAPI !== 'cli') {
