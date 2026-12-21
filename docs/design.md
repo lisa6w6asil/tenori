@@ -124,10 +124,13 @@ tenori/
 │   ├── schema.sql         テーブル定義
 │   └── seed.sql           商品の初期データ(ステップ4)
 ├── scripts/
+│   ├── check_db.php       DB 接続の確認(ステップ3)
 │   └── create_admin.php   管理者を作るコマンド(ターミナルから実行)
+├── tests/                 受け入れテスト。bash + curl(ステップ10で追加。tests/lib.sh に使い方)
 ├── logs/                  エラーログ(Gitには入れない)
 ├── .env.example           設定のひな形(コミットする)
-└── docs/
+├── README.md              概要・動かし方・セキュリティ対策の説明(ステップ10)
+└── docs/                  要件・設計・テスト結果(test-checklist.md)
 ```
 
 | 画面(requirements.md) | ファイル |
