@@ -142,6 +142,162 @@ body {
   border-radius: 2px;
 }
 
+/* ヘッダーのナビゲーション(右寄せ) */
+.site-nav {
+  margin-left: auto;
+}
+
+.site-nav a {
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.9rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 2px;
+}
+
+/* ボタン */
+.button {
+  display: inline-block;
+  background: var(--text);
+  color: var(--card);
+  border: none;
+  border-radius: 2px;
+  padding: 8px 20px;
+  font: inherit;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--accent);
+}
+
+.button-sub {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--text-sub);
+  padding: 4px 14px;
+}
+
+.button-sub:hover {
+  background: var(--bg);
+}
+
+.button-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text-sub);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.add-form {
+  margin-top: 16px;
+}
+
+/* メッセージ */
+.message {
+  padding: 12px 20px;
+  border-radius: 2px;
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+  background: var(--card);
+  border-left: 3px solid var(--text-sub);
+}
+
+.message-error {
+  border-left-color: var(--accent);
+  color: var(--accent);
+}
+
+/* カート */
+.cart-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.cart-item {
+  display: flex;
+  gap: 32px;
+  align-items: flex-start;
+  padding: 32px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cart-image {
+  width: 120px;
+  height: 120px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.cart-body {
+  flex: 1;
+}
+
+.cart-body .product-name {
+  margin-top: 0;
+}
+
+.cart-price {
+  margin: 0 0 16px;
+}
+
+.cart-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.qty-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.qty-form input {
+  width: 4.5em;
+  margin-left: 8px;
+  padding: 4px 6px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #FFFFFF;
+}
+
+.cart-subtotal {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.cart-total {
+  text-align: right;
+  margin: 32px 0 0;
+  font-size: 1rem;
+}
+
+.cart-total-amount {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  margin-left: 16px;
+}
+
+.back-link {
+  margin-top: 48px;
+}
+
+.back-link a {
+  color: var(--text);
+}
+
 /* フッター */
 .site-footer {
   margin-top: 96px;
@@ -165,5 +321,17 @@ body {
   }
   .product {
     padding: 12px 12px 16px;
+  }
+  .cart-item {
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .cart-image {
+    width: 80px;
+    height: 80px;
+  }
+  .cart-subtotal {
+    width: 100%;
+    text-align: right;
   }
 }

@@ -81,3 +81,21 @@ function env(string $key): string
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/validation.php';
+require_once __DIR__ . '/flash.php';
+require_once __DIR__ . '/cart.php';
+
+// --- セッション: Web からのアクセスのときだけ、安全な設定で開始する ---
+if (PHP_SAPI !== 'cli') {
+    ini_set('session.use_strict_mode', '1');  // サーバーが発行していない ID を受け付けない(セッション固定攻撃の対策)
+    ini_set('session.use_only_cookies', '1'); // セッション ID を URL に載せない
+    session_name('TENORISESSID');             // 初期値の PHPSESSID だと PHP を使っていることが分かるため
+    session_set_cookie_params([
+        'lifetime' => 0,                                    // ブラウザを閉じたら消える
+        'path'     => '/',
+        'secure'   => env('SESSION_COOKIE_SECURE') === '1', // HTTPS のときだけ送る(開発中は http なので "0")
+        'httponly' => true,                                 // JavaScript から読めない
+        'samesite' => 'Lax',                                // 他サイトからの POST には Cookie を付けない
+    ]);
+    session_start();
+}

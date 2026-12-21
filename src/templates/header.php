@@ -16,6 +16,7 @@ declare(strict_types=1);
   <div class="container site-header-inner">
     <a class="logo" href="/">tenori</a>
     <p class="tagline">手づくり雑貨のお店</p>
+    <nav class="site-nav"><a href="/cart.php">カート</a></nav>
   </div>
 </header>
 <main class="container">

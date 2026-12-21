@@ -32,6 +32,12 @@ require APP_ROOT . '/src/templates/header.php';
       <p class="product-price"><?= h(number_format((int) $p['price'])) ?>円<span class="tax">(税込)</span></p>
       <?php if (!$soldOut): ?>
         <p class="product-stock">在庫 <?= h($p['stock']) ?>点</p>
+        <form method="post" action="/cart.php" class="add-form">
+          <?= csrf_field() ?>
+          <input type="hidden" name="action" value="add">
+          <input type="hidden" name="product_id" value="<?= h($p['id']) ?>">
+          <button type="submit" class="button">カートに入れる</button>
+        </form>
       <?php endif; ?>
     </li>
   <?php endforeach; ?>
