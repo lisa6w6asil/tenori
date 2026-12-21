@@ -77,6 +77,7 @@ require APP_ROOT . '/src/templates/header.php';
   </ul>
 
   <p class="cart-total">合計 <span class="cart-total-amount"><?= h(number_format($cart['total'])) ?>円</span><span class="tax">(税込)</span></p>
+  <p class="cart-next"><a class="button" href="/checkout.php">注文手続きへ</a></p>
 <?php endif; ?>
 
 <p class="back-link"><a href="/">買い物を続ける</a></p>
