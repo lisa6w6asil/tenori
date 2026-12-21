@@ -142,6 +142,17 @@ body {
   border-radius: 2px;
 }
 
+/* 公開デモの案内(DEMO_MODE のときだけ表示) */
+.demo-banner {
+  font-size: 0.8rem;
+  color: var(--text-sub);
+  border-left: 3px solid var(--accent);
+  padding-top: 8px;
+  padding-bottom: 8px;
+  margin-top: 0;
+  margin-bottom: 24px;
+}
+
 /* ヘッダーのナビゲーション(右寄せ) */
 .site-nav {
   margin-left: auto;

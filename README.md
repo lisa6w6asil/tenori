@@ -85,7 +85,7 @@ public/            ブラウザから開ける場所(ドキュメントルート
   admin/           管理者ログイン・ログアウト・管理画面
   css/, images/    見た目と商品画像(第1弾は SVG の仮画像)
 src/               ブラウザから開けない場所
-  bootstrap.php    共通の初期処理(エラー設定・.env・セッション)
+  bootstrap.php    共通の初期処理(エラー設定・設定の読み込み・セッション)
   db.php           DB 接続(PDO)
   security.php     h() エスケープ・CSRF トークン・リダイレクト
   validation.php   入力チェック(整数・文字列)
@@ -94,10 +94,13 @@ src/               ブラウザから開けない場所
   order.php        注文の確定(トランザクション)
   auth.php         ログイン・ロック・ログアウト
   admin.php        商品の登録・在庫数の変更
+  demo.php         公開デモ用: 古い注文を取り消して在庫を戻す
   templates/       共通のヘッダーとフッター
 sql/               テーブル定義と商品データ
 scripts/           ターミナル用(接続確認・管理者の作成)
 tests/             受け入れテスト(bash + curl)
+Dockerfile         公開デモ用のコンテナ(PHP 8.3 + Apache)
+docker/            コンテナ用の php.ini と Apache の設定
 logs/              エラーログ(Git には入れない)
 docs/              要件・設計・テスト結果
 ```
@@ -121,7 +124,8 @@ docs/              要件・設計・テスト結果
 | セッション管理 | セッションIDを盗まれる、攻撃者が用意した ID を使わされる(セッション固定) | ログイン時に `session_regenerate_id(true)`。`session.use_strict_mode=1`、Cookie は `HttpOnly`・`SameSite=Lax`(`Secure` は `.env` で切り替え)。ログアウトでセッションと Cookie を消す |
 | エラー情報 | エラーの詳細から内部の構造を知られる | `display_errors=0`。詳細は `logs/app.log` にだけ書き、画面は「エラーが発生しました」。`X-Powered-By` ヘッダーも消す |
 | ファイル | 公開不要なファイルをブラウザから読まれる | ドキュメントルートを `public/` にし、それ以外(`.env`・`src/`・`sql/`・`logs/` など)を外に置く。画像アップロードは作らず、選べる画像は規則に合い実在するファイル名と完全一致するものだけ |
-| 機密情報 | DB のパスワードが Git に入る | `.env` で読み込み、`.gitignore` で除外する。読み込みは `parse_ini_file(..., INI_SCANNER_RAW)` |
+| 機密情報 | DB のパスワードが Git やコンテナのイメージに入る | `.env` で読み込み、`.gitignore` と `.dockerignore` で除外する。読み込みは `parse_ini_file(..., INI_SCANNER_RAW)`。公開デモでは Render の環境変数で渡す |
+| DB との通信(公開デモ) | DB との通信を盗み見られる、偽の DB につながされる | `DB_SSLMODE=verify-full`: 暗号化し、証明書とホスト名で接続先を確かめる |
 
 ## テスト
 
@@ -130,7 +134,7 @@ PHP_CLI_SERVER_WORKERS=4 php -S localhost:8000 -t public   # 1つ目のターミ
 bash tests/run_all.sh                                      # 2つ目のターミナル
 ```
 
-受け入れ基準とセキュリティ要件を、bash と curl で確かめます(227項目)。テストで変えたデータは自動で元に戻ります。テスト用の管理者のパスワードは実行のたびにランダムに作り、終了時に消します。結果は [docs/test-checklist.md](docs/test-checklist.md)。
+受け入れ基準とセキュリティ要件を、bash と curl で確かめます(228項目)。テストで変えたデータは自動で元に戻ります。テスト用の管理者のパスワードは実行のたびにランダムに作り、終了時に消します。結果は [docs/test-checklist.md](docs/test-checklist.md)。
 
 `PHP_CLI_SERVER_WORKERS=4` を付けるのは、同時アクセスのテスト(二重送信・同時注文)のためです。付けないと簡易サーバーはリクエストを1つずつしか処理せず、同時アクセスになりません。
 
@@ -140,4 +144,108 @@ bash tests/run_all.sh                                      # 2つ目のターミ
 - ログインのロックはログイン ID ごとです。多数の ID を順に試す攻撃や、IP アドレスごとの回数制限には対応していません。
 - ログアウトするとセッションを丸ごと消すので、同じブラウザのカートも空になります。
 - 商品画像は SVG の仮画像です。本物の写真に替えるとき、またはアップロード機能を作るときは、SVG を許可から外します(design.md 4章)。
-- 開発用の簡易サーバーで動かす前提です。本番で公開するには、Apache や nginx、HTTPS(`SESSION_COOKIE_SECURE="1"`)などの準備が別に必要です。
+- 手元では開発用の簡易サーバーで動かします。公開デモは下の「公開デモ」のとおり、コンテナ(Apache)で動かします。
+
+## 公開デモ(Render + Neon)
+
+設計は [design.md 10章](docs/design.md) にあります。`.env` がないときは環境変数から設定を読むので、公開版ではパスワードをファイルに書きません。
+
+### コンテナのテスト(手元)
+
+`tests/test_container.sh` は、podman で Dockerfile からイメージを作り、手元の PostgreSQL につないで確かめるテストです。本番には接続しません。
+
+```
+bash tests/test_container.sh
+```
+
+**手元のPCでは未実行です。** イメージを作っている途中で PC が固まったため、手元でのコンテナのテストはやめました。コンテナの動きは、公開後に下の「公開後の確認」で確かめます。
+
+在庫対策のテストは、コンテナを使わずに確かめられます(`DEMO_MODE="1"` を加えた設定ファイルを `ENV_FILE` で渡して、簡易サーバーをポート 8001 で起動してから)。
+
+```
+BASE_URL=http://localhost:8001 bash tests/test_demo.sh
+```
+
+### Neon(PostgreSQL 16)
+
+1. PostgreSQL 16 のプロジェクトを作ります。リージョンは Render と近い場所にします。
+2. 接続情報は **pooler ではない直接接続**(ホスト名に `-pooler` が付かないもの)を使います。
+3. 手元に `.env.neon` を作ります(`.env.example` と同じ書き方。Git には入りません)。
+   ```
+   DB_HOST="(Neon のホスト名)"
+   DB_PORT="5432"
+   DB_NAME="(データベース名)"
+   DB_USER="(ユーザー名)"
+   DB_PASSWORD="(パスワード)"
+   SESSION_COOKIE_SECURE="1"
+   DB_SSLMODE="verify-full"
+   DB_SSLROOTCERT="/etc/ssl/certs/ca-certificates.crt"
+   ```
+   `chmod 600 .env.neon`
+4. テーブルと商品データを作ります(`psql` が接続情報を聞いてきます)。
+   ```
+   psql "host=(ホスト名) dbname=(データベース名) user=(ユーザー名) sslmode=verify-full sslrootcert=/etc/ssl/certs/ca-certificates.crt" -f sql/schema.sql
+   psql "(同じ)" -f sql/seed.sql
+   ```
+5. 管理者を作ります。`ENV_FILE` で、`.env` ではなく `.env.neon` を読ませます。
+   ```
+   ENV_FILE=.env.neon php scripts/create_admin.php
+   ```
+
+### Render(Docker、無料プラン)
+
+1. New → Web Service → GitHub のリポジトリ `tenori` → Runtime は Docker、プランは Free を選びます。
+2. 環境変数(Environment)に次を入れます。
+   ```
+   DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD   (Neon の直接接続の値)
+   DB_SSLMODE=verify-full
+   DB_SSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+   SESSION_COOKIE_SECURE=1
+   LOG_DESTINATION=stderr
+   DEMO_MODE=1
+   DEMO_ORDER_TTL_HOURS=1
+   ```
+3. デプロイします。
+
+### 公開後の確認(curl)
+
+`U` に Render の URL を入れてから、1行ずつ実行します。どれも読むだけ(GET・HEAD)の確認で、注文やログインはしません。
+
+```
+U=https://(Render の URL)
+
+# 1. 動いている(200)。最初は停止から起きるので、1分ほどかかることがある
+curl -s -o /dev/null -w '%{http_code}\n' --max-time 120 "$U/"
+
+# 2. バージョンを出さない: X-Powered-By の行がなく、Server は「Apache」だけ(Render が別の Server を付ける場合はそれでもよい。PHP や Apache のバージョンが出ないこと)
+curl -s -D - -o /dev/null "$U/" | grep -i -E '^(server|x-powered-by):'
+
+# 3. Cookie: TENORISESSID に secure; HttpOnly; SameSite=Lax
+curl -s -D - -o /dev/null "$U/" | grep -i '^set-cookie:'
+
+# 4. HTTP で開くと HTTPS に移る(Render の機能。301 か 308 と Location: https://...)
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://${U#https://}/"
+
+# 5. public/ の外は開けない: すべて 404
+for p in /../src/db.php /src/db.php /.env /../.env /Dockerfile /sql/schema.sql /tests/lib.sh /.git/config; do printf '%-18s ' "$p"; curl -s -o /dev/null -w '%{http_code}\n' --path-as-is "$U$p"; done
+
+# 6. フォルダの中身の一覧を出さない(403)
+curl -s -o /dev/null -w '%{http_code}\n' "$U/images/products/"
+
+# 7. 存在しないページ(404)にバージョンを出さない: 0 なら OK
+curl -s "$U/no-such-page.php" | grep -c -E 'Apache/|Debian|PHP/'
+
+# 8. デモの案内と商品が表示される: 1 と 6 なら OK
+curl -s "$U/" | grep -c 'class="demo-banner'
+curl -s "$U/" | grep -c 'class="product-name"'
+
+# 9. 管理画面は未ログインならログイン画面へ(303 と /admin/login.php)
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' "$U/admin/"
+```
+
+エラーが画面に出ないことは、Render の画面の Logs で確かめます(ログに詳細、画面は「エラーが発生しました。」だけ)。ブラウザでの注文と管理者ログインは、開発者が一通り行います。
+
+### 公開デモの制限
+- 無料プランは15分アクセスがないと停止し、次のアクセスで起動するまで約1分かかります。Neon も使われないと一時停止するので、最初の表示が遅くなります。
+- 停止・再デプロイでセッション(カート・ログイン状態)は消えます。
+- 見に来た人の注文は1時間後に取り消され、在庫が戻ります(`DEMO_MODE=1`)。

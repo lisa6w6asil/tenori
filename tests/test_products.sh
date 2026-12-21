@@ -20,4 +20,12 @@ section "在庫0の商品には「売り切れ」と表示され、カートに�
 check "「売り切れ」の札の数 = 在庫0の商品の数" "$soldout" "$(grep -c 'class="badge">売り切れ' <<< "$html")"
 check "「カートに入れる」ボタンの数 = 在庫がある商品の数" "$((total - soldout))" "$(grep -c 'カートに入れる</button>' <<< "$html")"
 
+section "デモの案内(DEMO_MODE=1 のときだけ表示。ステップ11)"
+demo=$(php -r 'require "src/bootstrap.php"; echo demo_mode() ? "1" : "0";')
+if [ "$demo" = 1 ]; then
+    check_has "DEMO_MODE=1 なので案内を表示" 'class="demo-banner' "$html"
+else
+    check "DEMO_MODE でないので案内を出さない" 0 "$(grep -c 'class="demo-banner' <<< "$html")"
+fi
+
 finish

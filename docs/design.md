@@ -280,3 +280,49 @@ E="a\\b"
 - 購入者名の検証(ステップ7)も同じ `validate_text()` を使う(ステップ9で共通化)。
 - **在庫数の変更は楽観的ロック**: 画面に表示した在庫数(`shown_stock`)も送り、`UPDATE products SET stock = :new_stock WHERE id = :id AND stock = :shown_stock` で更新する。0件なら、その間にお客さんの注文などで在庫が変わっているので更新せず、現在の在庫数を知らせる。理由: 値をそのまま書き込むと、管理者が見ていない間の減少分を上書きしてしまうため(例: 表示5 → お客さんが1つ買って4 → 管理者が「5個入荷で10」と入力 → 本当は9)。
 - 価格の変更や商品の削除は、要件にないので作らない。
+
+## 10. 公開デモ(ステップ11で追加)
+
+公開先は Render(Docker、無料プラン)と Neon(PostgreSQL 16)。Neon への接続・テーブル作成・管理者の作成、GitHub への push、Render の設定は開発者が行う(Claude Code は本番に接続しない)。
+
+### 設定の読み込み(`src/bootstrap.php` の `load_config()`)
+次の順で、**どこか1か所だけ**から読む(混ぜると、どの値が使われたか分かりにくくなるため)。
+
+1. 環境変数 `ENV_FILE` があれば、そのファイル(例: `ENV_FILE=.env.neon php scripts/create_admin.php` で、手元から Neon に管理者を作る)
+2. `.env` があれば `.env`(第1弾の手元の開発は、今までどおりこれ)
+3. どちらもなければ環境変数(公開デモのコンテナ)。決まったキーだけを `getenv()` で読み、必須のキーがなければ止める
+
+なくてもよいキー(ないときは第1弾と同じ動き):
+
+| キー | 公開版の値 | 意味 |
+| --- | --- | --- |
+| `DB_SSLMODE` | `verify-full` | DB との通信を暗号化し、証明書で接続先(ホスト名も)が本物か確かめる。許すのは `disable` `require` `verify-ca` `verify-full` だけ |
+| `DB_SSLROOTCERT` | `/etc/ssl/certs/ca-certificates.crt` | 証明書を確かめるための、信頼できる発行元の一覧。`sslrootcert=system` は libpq 16 以降が必要なので、ファイルのパスで指定する |
+| `LOG_DESTINATION` | `stderr` | ログの書き先。`file`(`logs/app.log`)か `stderr`(Render の画面で見られる。コンテナのファイルは再起動で消えるため) |
+| `DEMO_MODE` | `1` | 在庫対策と、デモであることの案内を有効にする |
+| `DEMO_ORDER_TTL_HOURS` | `1` | 注文を取り消すまでの時間(1〜720) |
+
+Neon へは pooler ではなく**直接接続**を使う。pooler はトランザクション単位で接続を使い回すので、本物のプリペアドステートメント(`EMULATE_PREPARES=false`)と組み合わせると問題が起きるおそれがあるため。
+
+### コンテナ(`Dockerfile`)
+- `php:8.3-apache`(公式)。開発用の `php -S` は公開ネットワーク向けではないため。php-fpm + nginx は2つのプログラムを動かす設定が要り、この規模には過剰。
+- `pdo_pgsql` を追加。`php.ini-production` を土台に `expose_php=Off`、`display_errors=Off`、`log_errors=On`。
+- Apache: ドキュメントルートは `public/`、`Options -Indexes`、`AllowOverride None`、`ServerTokens Prod`、`ServerSignature Off`、`TraceEnable Off`。待ち受けるポートは環境変数 `PORT`(既定 10000、Render が渡す)。
+- イメージに入れるのは `public/` と `src/` だけ。`.dockerignore` で `.env`・`.env.*`・`.git`・`tests` などを送らない。
+- 公開版は `SESSION_COOKIE_SECURE=1`。Render は HTTPS で受けて内側で HTTP で転送するが、`Secure` はブラウザへの指示(HTTPS のときだけ送る)なので、そのまま働く。
+- セッションはコンテナの中のファイル。再起動・再デプロイ・無料プランの停止(15分アクセスがないと停止)で、カートやログイン状態は消える。
+
+### 在庫対策(`src/demo.php`)
+見に来た人の注文で在庫がなくなったままにならないよう、`DEMO_MODE=1` のときだけ、商品一覧を開いたついでに「`DEMO_ORDER_TTL_HOURS` 時間より前の注文」を取り消し、数量を在庫に足し戻す。
+
+- 1つのトランザクションで、古い注文の `order_items` を `DELETE ... RETURNING` し、商品ごとの合計を `LEAST(stock + 合計, 9999)` で在庫に足す。そのあと明細のなくなった古い注文を消す。
+- 同時に呼ばれても二重に足さない: 先に動いたほうが明細の行を消してロックし、後から動いたほうは待ったあとで行が消えていることに気づいて何もしない(READ COMMITTED)。
+- 古い注文がないときは、読むだけで書き込みのトランザクションを始めない。
+- テーブルの変更は不要。初期データを2か所に持たない。管理者が変えた在庫はそのまま残る。
+- 利用者に隠さないよう、ヘッダーの下に「デモサイトです。注文は1時間後に取り消され、在庫が戻ります。お名前は架空のものを入れてください。」と出す。
+- 選ばなかった案: GitHub Actions で定期的に初期化(Neon のパスワードを GitHub にも預ける必要がある)、管理画面から手動で戻す(気づくまで売り切れのまま)。
+
+### テスト
+- `tests/run_all.sh`: 第1弾のテスト(`.env` を使う手元の動き。`DEMO_MODE` はオフ)。
+- `tests/test_container.sh`: Dockerfile からイメージを作り、手元の DB につないで、ヘッダー・`public/` の外・Cookie・エラー表示・SSL の検証を確かめ、デモモードで `tests/test_demo.sh` を実行する(podman が必要)。**開発者のPCでは未実行**(イメージを作る途中でPCが固まったため)。コンテナの動きは公開後に Render の URL に curl で確かめる(README「公開後の確認」)。
+- `tests/test_demo.sh` は、`DEMO_MODE=1` の設定ファイルを `ENV_FILE` で渡した簡易サーバーに対して実行し、合格した。

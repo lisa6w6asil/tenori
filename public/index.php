@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
+// 公開デモでは、古い注文を取り消して在庫を戻してから表示する(design.md 10章)
+if (demo_mode()) {
+    demo_cancel_old_orders(demo_order_ttl_hours());
+}
+
 // 登録されている商品はすべて販売中とみなす(design.md 0章)
 $stmt = db()->prepare('SELECT id, name, price, stock, image_file FROM products ORDER BY id');
 $stmt->execute();

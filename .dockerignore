@@ -1,0 +1,13 @@
+# コンテナのイメージを作るときに送らないファイル(ステップ11)
+# 特に .env は、パスワードがイメージに入らないよう必ず除外する
+.env
+.env.*
+.git
+.gitignore
+.claude
+logs
+tests
+docs
+sql
+scripts
+README.md

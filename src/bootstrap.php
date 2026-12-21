@@ -31,7 +31,7 @@ set_exception_handler(function (Throwable $e): void {
     error_log(sprintf('%s: %s in %s:%d', get_class($e), $e->getMessage(), $e->getFile(), $e->getLine()));
 
     if (PHP_SAPI === 'cli') {
-        fwrite(STDERR, "エラーが発生しました。詳細は logs/app.log を見てください。\n");
+        fwrite(STDERR, "エラーが発生しました。詳細はログ(" . ini_get('error_log') . ")を見てください。\n");
         exit(1);
     }
     if (!headers_sent()) {
@@ -42,42 +42,111 @@ set_exception_handler(function (Throwable $e): void {
         . '<body><p>エラーが発生しました。</p></body></html>';
 });
 
+// --- 設定 ---
+// 必ず要るキー
+const CONFIG_REQUIRED_KEYS = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'SESSION_COOKIE_SECURE'];
+// なくてもよいキー(ないときは今までと同じ動き。ステップ11で追加)
+const CONFIG_OPTIONAL_KEYS = ['DB_SSLMODE', 'DB_SSLROOTCERT', 'LOG_DESTINATION', 'DEMO_MODE', 'DEMO_ORDER_TTL_HOURS'];
+
 /**
- * .env を読み込む。
+ * .env 形式のファイルを読み込む。
  * INI_SCANNER_RAW: クォートの中身をそのまま値にする(${...} の置き換えや \ の特別扱いをしない)
  */
 function load_env(string $path): array
 {
     if (!is_readable($path)) {
-        throw new RuntimeException('.env が読めません: ' . $path);
+        throw new RuntimeException('設定ファイルが読めません: ' . $path);
     }
     // @ で PHP 自身の警告を止める。書式エラーの警告文には .env の中身の一部
     // (パスワードかもしれない)が含まれることがあり、それをログに残さないため。
     $env = @parse_ini_file($path, false, INI_SCANNER_RAW);
     if ($env === false) {
-        throw new RuntimeException('.env の書式が正しくありません(値はダブルクォートで囲む)');
+        throw new RuntimeException('設定ファイルの書式が正しくありません(値はダブルクォートで囲む): ' . $path);
     }
-    $required = ['DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'SESSION_COOKIE_SECURE'];
-    foreach ($required as $key) {
+    foreach (CONFIG_REQUIRED_KEYS as $key) {
         if (!array_key_exists($key, $env)) {
-            throw new RuntimeException('.env に ' . $key . ' がありません');
+            throw new RuntimeException('設定ファイルに ' . $key . ' がありません: ' . $path);
         }
     }
     return $env;
 }
 
-/** .env の値を1つ取り出す。初めて呼ばれたときに1回だけ .env を読む */
+/**
+ * 環境変数から設定を読む(公開デモのコンテナ用)。
+ * 決まったキーだけを読む(関係のない環境変数まで取り込まないため)。
+ */
+function load_env_from_environment(): array
+{
+    $env = [];
+    foreach (CONFIG_REQUIRED_KEYS as $key) {
+        $value = getenv($key);
+        if ($value === false) {
+            throw new RuntimeException('.env がなく、環境変数 ' . $key . ' もありません');
+        }
+        $env[$key] = $value;
+    }
+    foreach (CONFIG_OPTIONAL_KEYS as $key) {
+        $value = getenv($key);
+        if ($value !== false) {
+            $env[$key] = $value;
+        }
+    }
+    return $env;
+}
+
+/**
+ * 設定を読む。どこから読むかは、次の順で1つだけ決める(混ぜない)。
+ *   1. 環境変数 ENV_FILE があれば、そのファイル(例: ENV_FILE=.env.neon。手元から Neon に管理者を作るとき)
+ *   2. .env があれば .env(今までどおり)
+ *   3. どちらもなければ環境変数(公開デモのコンテナ)
+ */
+function load_config(): array
+{
+    $file = getenv('ENV_FILE');
+    if (is_string($file) && $file !== '') {
+        return load_env(str_starts_with($file, '/') ? $file : APP_ROOT . '/' . $file);
+    }
+    if (is_file(APP_ROOT . '/.env')) {
+        return load_env(APP_ROOT . '/.env');
+    }
+    return load_env_from_environment();
+}
+
+/** 設定の値を1つ取り出す。初めて呼ばれたときに1回だけ設定を読む */
+function config(): array
+{
+    static $config = null;
+    if ($config === null) {
+        $config = load_config();
+    }
+    return $config;
+}
+
+/** 必ずあるはずの設定の値 */
 function env(string $key): string
 {
-    static $env = null;
-    if ($env === null) {
-        $env = load_env(APP_ROOT . '/.env');
+    $config = config();
+    if (!array_key_exists($key, $config)) {
+        throw new RuntimeException('設定に ' . $key . ' がありません');
     }
-    if (!array_key_exists($key, $env)) {
-        throw new RuntimeException('.env に ' . $key . ' がありません');
-    }
-    return (string) $env[$key];
+    return (string) $config[$key];
 }
+
+/** なくてもよい設定の値(ないときは $default) */
+function env_optional(string $key, string $default): string
+{
+    $config = config();
+    return array_key_exists($key, $config) ? (string) $config[$key] : $default;
+}
+
+// ログの書き先: "file"(既定。logs/app.log)か "stderr"(コンテナのログ。Render の画面で見られる)
+$logDestination = env_optional('LOG_DESTINATION', 'file');
+if ($logDestination === 'stderr') {
+    ini_set('error_log', '/dev/stderr');
+} elseif ($logDestination !== 'file') {
+    throw new RuntimeException('LOG_DESTINATION は file か stderr にしてください');
+}
+unset($logDestination);
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/security.php';
@@ -87,6 +156,7 @@ require_once __DIR__ . '/cart.php';
 require_once __DIR__ . '/order.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/admin.php';
+require_once __DIR__ . '/demo.php';
 
 // --- セッション: Web からのアクセスのときだけ、安全な設定で開始する ---
 if (PHP_SAPI !== 'cli') {

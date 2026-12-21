@@ -19,4 +19,7 @@ declare(strict_types=1);
     <nav class="site-nav"><a href="/cart.php">カート</a></nav>
   </div>
 </header>
+<?php if (demo_mode()): ?>
+<p class="demo-banner container">デモサイトです。注文は<?= h(demo_order_ttl_hours()) ?>時間後に取り消され、在庫が戻ります。お名前は架空のものを入れてください。</p>
+<?php endif; ?>
 <main class="container">

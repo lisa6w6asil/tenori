@@ -12,12 +12,12 @@ bash tests/run_all.sh                                      # 2つ目のターミ
 | テスト | 内容 | 結果 |
 | --- | --- | --- |
 | `tests/test_public.sh` | 公開範囲、応答ヘッダー、セッション Cookie、ソースコードの確認 | OK 24 / NG 0 |
-| `tests/test_products.sh` | 商品一覧 | OK 28 / NG 0 |
+| `tests/test_products.sh` | 商品一覧(ステップ11でデモの案内の確認を1件追加) | OK 29 / NG 0 |
 | `tests/test_cart.sh` | ショッピングカート | OK 33 / NG 0 |
 | `tests/test_order.sh` | 模擬注文(同時アクセスを含む) | OK 50 / NG 0 |
 | `tests/test_login.sh` | 管理者ログイン | OK 34 / NG 0 |
 | `tests/test_admin.sh` | 管理画面 | OK 58 / NG 0 |
-| 合計 | | **OK 227 / NG 0** |
+| 合計 | | **OK 228 / NG 0** |
 
 - テストは自分で後片付けをする。テスト中に増えた注文・商品を消し、連番・価格・在庫を元に戻し、テスト用の管理者 `test_admin` を消す。テスト前からある注文や管理者には触れない。
 - `test_admin` のパスワードは実行のたびにランダムに作り、一時フォルダ(権限700)にだけ置いて、終了時に消す。curl には `password@ファイル` で渡すので、プロセス一覧(`ps`)にも出ない。
@@ -81,3 +81,36 @@ bash tests/run_all.sh                                      # 2つ目のターミ
 | 管理画面 | http://localhost:8000/admin/ | OK(2026-12-21、開発者がブラウザで確認) |
 
 見た目の確認で作った模擬注文2件は、確認のあとで削除した(注文した数量を在庫に足し戻し、`TRUNCATE order_items, orders RESTART IDENTITY`)。在庫は seed.sql と同じ値に戻っている。
+
+## 公開デモの準備(ステップ11)
+
+### 設定の読み込み(ターミナルで確認)
+
+| 確認 | 結果 |
+| --- | --- |
+| `.env` があるときは、でたらめな環境変数(存在しないホスト・`DEMO_MODE=1`・`LOG_DESTINATION=stderr`)を渡しても `.env` の値で動く(`接続OK`、`demo_mode()` は false、ログは `logs/app.log`) | OK |
+| `ENV_FILE` で指定したファイルを読む。ファイルがなければ止まる | OK |
+| `.env` がないときは環境変数から読む。必須のキーがなければ止まる。関係のない環境変数は取り込まない | OK |
+| `DB_SSLMODE=require` で接続、`verify-full` は手元の自己署名の証明書を拒否(`certificate verify failed`)。おかしな値は拒否 | OK |
+
+### 在庫対策(`tests/test_demo.sh`)
+
+`DEMO_MODE=1` の一時設定ファイルを `ENV_FILE` で渡した簡易サーバー(`PHP_CLI_SERVER_WORKERS=4`、ポート 8001)に対して実行した。
+
+```
+BASE_URL=http://localhost:8001 bash tests/test_demo.sh
+```
+
+| 確認 | 結果 |
+| --- | --- |
+| デモの案内を表示 | OK |
+| 1時間より前の注文は取り消され、在庫が戻る。新しい注文は残る | OK |
+| 同時に5人が商品一覧を開いても、在庫は1回しか戻らない(サーバーログで、複数のワーカーが同時に処理したことを確認) | OK |
+| 在庫は上限 9,999 を超えない | OK |
+| 合計 | **OK 14 / NG 0** |
+
+### コンテナ(`tests/test_container.sh`)
+
+**手元のPCでは未実行。** podman でイメージを作っている途中で PC が固まり、再起動が必要になったため、手元でのコンテナのテストは行わないことにした。テストのスクリプトはリポジトリに残す。
+
+そのため、Dockerfile が正しく動くこと(ヘッダーにバージョンを出さない、`public/` の外を開けない、Cookie の `Secure`、エラーを画面に出さない)は、公開後に Render の URL に対して curl で確かめる(README「公開後の確認」)。
